@@ -8,7 +8,7 @@
  */
 
 import { Router } from "express";
-import { getValue, requireJsonBody } from "./util.js";
+import { getValue, putUnlessUnchanged, requireJsonBody } from "./util.js";
 
 /**
  * @param {object} nodesDb - OrbitDB Documents database (indexBy: ingester_id)
@@ -54,7 +54,7 @@ export function createNodesRouter(nodesDb) {
         ...sanitized,
         updated_at: new Date().toISOString(),
       };
-      await nodesDb.put(doc);
+      await putUnlessUnchanged(nodesDb, doc);
       res.json({ ok: true, ingester_id });
     } catch (err) {
       console.error("PUT /nodes/:id error:", err);

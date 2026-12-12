@@ -12,7 +12,9 @@ import { createAttestationsRouter } from "../src/routes/attestations.js";
 function fakeDocsDb() {
   const docs = new Map();
   return {
+    puts: 0,
     async put(doc) {
+      this.puts++;
       docs.set(doc._id, doc);
     },
     async get(key) {
@@ -119,5 +121,28 @@ test("PUT without a JSON object body is a 400", async () => {
   for (const path of ["/nodes/x", "/trust/x", "/stores/x", "/attestations/x"]) {
     const res = await fetch(base + path, { method: "PUT" });
     assert.equal(res.status, 400, path);
+  }
+});
+
+test("heartbeats: a registration that repeats the stored one is not written again", async () => {
+  const db = fakeDocsDb();
+  const app = express();
+  app.use(express.json());
+  app.use("/nodes", createNodesRouter(db));
+  const srv = await new Promise((r) => { const x = app.listen(0, "127.0.0.1", () => r(x)); });
+  const url = `http://127.0.0.1:${srv.address().port}/nodes/archive-replicator-x`;
+  const put = (body) => fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await put({ iroh_address: "a.example", iroh_quic_port: 4401 })).status, 200);
+    assert.equal((await put({ iroh_quic_port: 4401, iroh_address: "a.example" })).status, 200); // same content, other key order
+    assert.equal(db.puts, 1, "the repeat was skipped");
+    await put({ iroh_address: "b.example", iroh_quic_port: 4401 }); // changed content is written
+    assert.equal(db.puts, 2);
+    const stored = (await db.get("archive-replicator-x")).value;
+    stored.updated_at = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(); // refresh is due after the interval
+    await put({ iroh_address: "b.example", iroh_quic_port: 4401 });
+    assert.equal(db.puts, 3);
+  } finally {
+    srv.close();
   }
 });
