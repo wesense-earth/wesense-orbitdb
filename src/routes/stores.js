@@ -9,7 +9,7 @@
  */
 
 import { Router } from "express";
-import { getValue, requireJsonBody } from "./util.js";
+import { getValue, putUnlessUnchanged, requireJsonBody } from "./util.js";
 
 /**
  * @param {object} storesDb - OrbitDB Documents database
@@ -53,7 +53,7 @@ export function createStoresRouter(storesDb) {
         ...sanitized,
         updated_at: new Date().toISOString(),
       };
-      await storesDb.put(doc);
+      await putUnlessUnchanged(storesDb, doc);
       res.json({ ok: true, store_id });
     } catch (err) {
       console.error("PUT /stores/:id error:", err);
